@@ -24,3 +24,13 @@ bld/
 
 # Visual Studio 2015/2017/2019/2022 cache/options directory
 .vs/
+
+# C/C++ build artifacts (Linux/Board)
+*.o
+*.obj
+*.out
+*.a
+*.so
+*.dylib
+*.lib
+*.dll
