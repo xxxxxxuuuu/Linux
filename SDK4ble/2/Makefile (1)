@@ -1,0 +1,43 @@
+# BLE AOC 动态链接库 Makefile
+
+CC = gcc
+CFLAGS = -Wall -fPIC -I./include
+LDFLAGS = -lbluetooth -lpthread
+
+# 库名称
+LIB_NAME = libble_aoc.so
+
+# 源文件
+SRCS = src/ble_aoc.c
+OBJS = $(SRCS:.c=.o)
+
+# 示例程序
+EXAMPLE_MASTER = example_master
+EXAMPLE_SLAVE = example_slave
+
+.PHONY: all clean install examples
+
+all: $(LIB_NAME)
+
+# 编译动态库（移除了SONAME设置，避免版本依赖问题）
+$(LIB_NAME): $(OBJS)
+	$(CC) -shared -o $@ $^ $(LDFLAGS)
+
+# 编译目标文件
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+# 编译示例程序
+examples: $(LIB_NAME)
+	$(CC) -o $(EXAMPLE_MASTER) examples/example_master.c -I./include -L. -lble_aoc -Wl,-rpath,'$$ORIGIN'
+	$(CC) -o $(EXAMPLE_SLAVE) examples/example_slave.c -I./include -L. -lble_aoc -Wl,-rpath,'$$ORIGIN'
+
+# 安装到系统
+install: $(LIB_NAME)
+	sudo cp $(LIB_NAME) /usr/local/lib/
+	sudo cp include/ble_aoc.h /usr/local/include/
+	sudo ldconfig
+
+# 清理
+clean:
+	rm -f $(OBJS) $(LIB_NAME) $(EXAMPLE_MASTER) $(EXAMPLE_SLAVE)

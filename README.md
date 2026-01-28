@@ -319,6 +319,11 @@ sudo apt install libc6-dev -y
 ```bash
 sudo apt install --reinstall libc6-dev -y
 ```
+### 6. 蓝牙依赖
+```bash
+sudo apt-get update
+sudo apt-get install libbluetooth-dev libglib2.0-dev pkg-config
+```
 ### 对于spi转can的程序环境配置结束，基本没有什么问题，使用的库都为linux官方库。
 ### 使用代码为spi2can2.c
 ### 奇怪问题
@@ -399,3 +404,138 @@ CP210x_VCP_Windows
 主机发送
 ![](docs/s2m.png)
 从机发送
+
+
+
+
+
+
+
+
+
+## 杂项
+
+
+### 1.如何使用vnc，需要下载x11
+
+第 1 步：安装 x11vnc
+```bash
+sudo apt update
+sudo apt install x11vnc -y
+```
+
+第 2 步：设置 VNC 密码
+```bash
+# 创建密码文件目录
+mkdir -p ~/.vnc
+
+x11vnc -storepasswd
+```
+第 3 步：测试启动 VNC
+```bash
+
+x11vnc -display :0 -auth /var/run/slim.auth -forever -rfbauth ~/.vnc/passwd -rfbport 5900 -shared
+```
+
+### 2.固定FT4232H四路转485模块的问题
+
+
+```bash
+# 查找 ttyUSB 设备 - 无结果
+ls -la /dev/ttyUSB* /dev/ttyACM* 2>/dev/null
+# (无输出)
+
+# 查看 USB 设备 - 已识别
+lsusb
+# Bus 001 Device 003: ID 0403:6011 Future Technology Devices International, Ltd FT4232H
+
+# 查看内核日志 - 显示已挂载
+dmesg | grep -E "ttyUSB|ttyACM|serial"
+# [63911.609545] usb 1-1: FTDI USB Serial Device converter now attached to ttyUSB10
+# [63911.613406] usb 1-1: FTDI USB Serial Device converter now attached to ttyUSB11
+# [63911.617573] usb 1-1: FTDI USB Serial Device converter now attached to ttyUSB12
+# [63911.621425] usb 1-1: FTDI USB Serial Device converter now attached to ttyUSB13
+```
+
+创建符号链接
+```bash
+# 创建 udev 规则
+sudo tee /etc/udev/rules.d/99-rs485-ft4232h.rules << 'EOF'
+# ============================================================
+# FT4232H 四路 RS485 适配器
+# 创建时间: 2026-01-23
+# 说明: 将 FT4232H 的四个通道映射为固定的 rs485_X 设备名
+# ============================================================
+
+# 通道 A -> /dev/rs485_0
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyS*", \
+    KERNELS=="1-1:1.0", \
+    ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6011", \
+    SYMLINK+="rs485_0", MODE="0666", GROUP="dialout"
+
+# 通道 B -> /dev/rs485_1
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyS*", \
+    KERNELS=="1-1:1.1", \
+    ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6011", \
+    SYMLINK+="rs485_1", MODE="0666", GROUP="dialout"
+
+# 通道 C -> /dev/rs485_2
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyS*", \
+    KERNELS=="1-1:1.2", \
+    ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6011", \
+    SYMLINK+="rs485_2", MODE="0666", GROUP="dialout"
+
+# 通道 D -> /dev/rs485_3
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyS*", \
+    KERNELS=="1-1:1.3", \
+    ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6011", \
+    SYMLINK+="rs485_3", MODE="0666", GROUP="dialout"
+EOF
+
+# 重新加载 udev 规则
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
+验证符号链接
+
+```bash
+ls -la /dev/rs485_*
+```
+
+对于ch9112
+```bash
+可能需要先验证信息
+# 1. 查看 VID:PID 是否匹配
+lsusb | grep -i ch
+
+# 2. 查看详细接口编号
+lsusb -v -d 1a86: 2>/dev/null | grep -E "idVendor|idProduct|bInterfaceNumber"
+
+# 3. 查看实际设备节点
+ls -la /dev/ttyUSB*
+
+# 4. 查看每个设备的接口号（最重要！）
+for dev in /dev/ttyUSB*; do
+    echo "=== $dev ==="
+    udevadm info --query=property --name=$dev | grep -E "ID_VENDOR_ID|ID_MODEL_ID|ID_USB_INTERFACE_NUM"
+done
+```
+
+得到的参数需要对应修改
+
+
+```bash
+sudo tee /etc/udev/rules.d/99-ch9114-rs485.rules << 'EOF'
+# CH9114 USB to 4x RS485
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55e8", ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="rs485_0", MODE="0666"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55e8", ENV{ID_USB_INTERFACE_NUM}=="02", SYMLINK+="rs485_1", MODE="0666"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55e8", ENV{ID_USB_INTERFACE_NUM}=="04", SYMLINK+="rs485_2", MODE="0666"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55e8", ENV{ID_USB_INTERFACE_NUM}=="06", SYMLINK+="rs485_3", MODE="0666"
+EOF
+
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+
+# 验证
+ls -la /dev/rs485_*
+```
