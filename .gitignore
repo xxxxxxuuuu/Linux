@@ -34,3 +34,4 @@ bld/
 *.dylib
 *.lib
 *.dll
+*.img
